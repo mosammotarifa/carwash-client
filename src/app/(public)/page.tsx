@@ -17,8 +17,10 @@ import {
   Star,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SERVICE_CATEGORIES } from "@/constants";
 import { useBranches, useNearbyBranches } from "@/features/branches/branches.hooks";
 import { useServices } from "@/features/services/services.hooks";
+import { cn } from "@/lib/utils";
 import { BranchCard } from "@/features/branches/components/branch-card";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { CardGridSkeleton } from "@/components/shared/loading-spinner";
@@ -106,6 +108,7 @@ const TESTIMONIALS = [
 export default function HomePage() {
   const router = useRouter();
   const [cityQuery, setCityQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [coords, setCoords] = useState<{ lng: number; lat: number } | null>(
     null,
   );
@@ -119,6 +122,7 @@ export default function HomePage() {
   );
   const { data: servicesRes, isLoading: servicesLoading } = useServices({
     limit: 6,
+    category: selectedCategory || undefined,
   });
 
   const handleSearch = (e: React.FormEvent) => {
@@ -311,7 +315,7 @@ export default function HomePage() {
       {/* Popular Services */}
       <section className="border-y border-slate-200/80 bg-white">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-sky-600">
                 Care Packages
@@ -319,13 +323,38 @@ export default function HomePage() {
               <h2 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
                 Popular Car Wash Services
               </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Transparent starting prices and estimated durations across our
+                verified partner branches.
+              </p>
             </div>
             <Link href="/services">
               <Button variant="outline" className="gap-1.5">
-                Explore Services
+                Explore All Services
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
+          </div>
+
+          <div className="mb-8 flex flex-wrap items-center gap-2">
+            {["", ...SERVICE_CATEGORIES].map((cat) => {
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat || "all"}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={cn(
+                    "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                    active
+                      ? "border-sky-600 bg-sky-600 text-white shadow-xs"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white",
+                  )}
+                >
+                  {cat || "All Packages"}
+                </button>
+              );
+            })}
           </div>
 
           {servicesLoading ? (
@@ -333,8 +362,22 @@ export default function HomePage() {
           ) : (servicesRes?.data ?? []).length === 0 ? (
             <EmptyState
               icon={Sparkles}
-              title="Services coming soon"
-              description="Check back shortly for updated wash packages."
+              title={
+                selectedCategory
+                  ? `No ${selectedCategory} services yet`
+                  : "Services coming soon"
+              }
+              description="Try another category or view the full service catalog."
+              action={
+                selectedCategory ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setSelectedCategory("")}
+                  >
+                    Show All Services
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

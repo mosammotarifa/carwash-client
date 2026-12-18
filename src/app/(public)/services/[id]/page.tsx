@@ -56,6 +56,7 @@ export default function ServiceDetailsPage() {
             <SafeImage
               src={service.image}
               alt={service.name}
+              category={service.category}
               fallbackType="service"
               className="h-full w-full"
             />

@@ -81,3 +81,11 @@ export const SERVICE_CATEGORIES = [
   "Detailing",
   "General",
 ] as const;
+
+export const SERVICE_IMAGE_PRESETS = [
+  { label: "Basic Car Wash", url: "/services/basic-wash.jpg" },
+  { label: "Premium Car Wash", url: "/services/premium-wash.jpg" },
+  { label: "Interior Cleaning", url: "/services/interior-cleaning.jpg" },
+  { label: "Engine Bay Cleaning", url: "/services/engine-cleaning.jpg" },
+  { label: "Ceramic Detailing", url: "/services/ceramic-detailing.jpg" },
+] as const;

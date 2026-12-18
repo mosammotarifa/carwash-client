@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/constants";
@@ -13,8 +12,14 @@ import {
   useUpdateService,
   useUpdateServiceStatus,
 } from "@/features/services/services.hooks";
+import {
+  branchKeys,
+  useBranches,
+} from "@/features/branches/branches.hooks";
+import { branchesApi } from "@/features/branches/branches.api";
+import { ServiceFormDialog } from "@/features/services/components/service-form-dialog";
 import { useDebounce } from "@/hooks/use-debounce";
-import { serviceSchema, type ServiceFormValues } from "@/validators";
+import type { ServiceFormValues } from "@/validators";
 import type { Service } from "@/types";
 import {
   formatCurrency,
@@ -24,25 +29,19 @@ import {
 import { PageHeader } from "@/components/dashboard/page-header";
 import { DataTable, type ColumnDef } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { SafeImage } from "@/components/shared/safe-image";
 import { ErrorState } from "@/components/shared/error-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { FormField } from "@/components/forms/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 export default function AdminServicesPage() {
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [assigningBranches, setAssigningBranches] = useState(false);
   const debouncedSearch = useDebounce(search);
 
   const { data, isLoading, isError, refetch } = useServices({
@@ -53,6 +52,8 @@ export default function AdminServicesPage() {
     includeInactive: "true",
   });
 
+  const { data: branchesRes } = useBranches({ limit: 100 });
+
   const createService = useCreateService();
   const updateService = useUpdateService();
   const updateStatus = useUpdateServiceStatus();
@@ -62,63 +63,69 @@ export default function AdminServicesPage() {
   const [editing, setEditing] = useState<Service | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
 
-  const form = useForm<ServiceFormValues>({
-    resolver: zodResolver(serviceSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      price: 300,
-      duration: 30,
-      category: "Exterior",
-      image: "",
-      isActive: true,
-    },
-  });
-
   const openCreate = () => {
     setEditing(null);
-    form.reset({
-      name: "",
-      description: "",
-      price: 300,
-      duration: 30,
-      category: "Exterior",
-      image: "",
-      isActive: true,
-    });
     setModalOpen(true);
   };
 
   const openEdit = (svc: Service) => {
     setEditing(svc);
-    form.reset({
-      name: svc.name,
-      description: svc.description,
-      price: svc.price,
-      duration: svc.duration,
-      category: svc.category,
-      image: svc.image || "",
-      isActive: svc.isActive !== false,
-    });
     setModalOpen(true);
   };
 
-  const onSubmit = async (values: ServiceFormValues) => {
+  const onSubmitValues = async (values: ServiceFormValues) => {
     try {
       const payload = {
-        ...values,
+        name: values.name,
+        slug: values.slug || undefined,
+        description: values.description,
+        price: values.price,
+        duration: values.duration,
+        category: values.category,
         image: values.image || undefined,
+        isActive: values.isActive,
       };
+
+      let savedService: Service;
       if (editing) {
-        await updateService.mutateAsync({ id: editing._id, payload });
-        toast.success("Service updated");
+        const res = await updateService.mutateAsync({
+          id: editing._id,
+          payload,
+        });
+        savedService = res.data;
       } else {
-        await createService.mutateAsync(payload);
-        toast.success("Global service created");
+        const res = await createService.mutateAsync(payload);
+        savedService = res.data;
       }
+
+      const branchIds = values.branchIds ?? [];
+      if (branchIds.length > 0 && savedService?._id) {
+        setAssigningBranches(true);
+        await Promise.all(
+          branchIds.map((branchId) =>
+            branchesApi.upsertBranchService(branchId, {
+              serviceId: savedService._id,
+              price: savedService.price,
+              duration: savedService.duration,
+              isAvailable: savedService.isActive !== false,
+            }),
+          ),
+        );
+        await queryClient.invalidateQueries({ queryKey: branchKeys.all });
+        toast.success(
+          editing
+            ? `Service updated & enabled on ${branchIds.length} branch(es)`
+            : `Service created & enabled on ${branchIds.length} branch(es)`,
+        );
+      } else {
+        toast.success(editing ? "Service updated" : "Global service created");
+      }
+
       setModalOpen(false);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to save service"));
+    } finally {
+      setAssigningBranches(false);
     }
   };
 
@@ -147,14 +154,35 @@ export default function AdminServicesPage() {
     }
   };
 
+  const servicesList = data?.data ?? [];
+  const existingCategories = Array.from(
+    new Set([
+      ...SERVICE_CATEGORIES,
+      ...servicesList.map((s) => s.category).filter(Boolean),
+    ]),
+  );
+
   const columns: ColumnDef<Service>[] = [
     {
       key: "name",
       header: "Service",
       cell: (s) => (
-        <div>
-          <p className="font-semibold text-slate-900">{s.name}</p>
-          <p className="text-xs text-slate-500">{s.category}</p>
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200">
+            <SafeImage
+              src={s.image}
+              alt={s.name}
+              category={s.category}
+              className="h-full w-full"
+            />
+          </div>
+          <div>
+            <p className="font-semibold text-slate-900">{s.name}</p>
+            <p className="text-xs text-slate-500">
+              {s.category}
+              {s.slug ? ` • /${s.slug}` : ""}
+            </p>
+          </div>
         </div>
       ),
     },
@@ -162,7 +190,9 @@ export default function AdminServicesPage() {
       key: "price",
       header: "Base Price",
       cell: (s) => (
-        <span className="font-semibold">{formatCurrency(s.price)}</span>
+        <span className="font-semibold text-slate-900">
+          {formatCurrency(s.price)}
+        </span>
       ),
     },
     {
@@ -207,7 +237,7 @@ export default function AdminServicesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Global Services & Categories"
-        description="Define master car wash packages that branches can enable and customize."
+        description="Define master car wash packages with categories, slugs, pricing, imagery, and branch assignments."
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
@@ -238,7 +268,7 @@ export default function AdminServicesPage() {
             }}
           >
             <option value="">All Categories</option>
-            {SERVICE_CATEGORIES.map((cat) => (
+            {existingCategories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
@@ -252,7 +282,7 @@ export default function AdminServicesPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={data?.data ?? []}
+          data={servicesList}
           getRowKey={(s) => s._id}
           isLoading={isLoading}
           emptyTitle="No global services found"
@@ -262,88 +292,19 @@ export default function AdminServicesPage() {
         />
       )}
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent onClose={() => setModalOpen(false)}>
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? "Edit Global Service" : "Create Global Service"}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              label="Service Name"
-              error={form.formState.errors.name?.message}
-              required
-            >
-              <Input {...form.register("name")} />
-            </FormField>
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                label="Category"
-                error={form.formState.errors.category?.message}
-                required
-              >
-                <Select {...form.register("category")}>
-                  {SERVICE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-              <FormField
-                label="Base Price"
-                error={form.formState.errors.price?.message}
-                required
-              >
-                <Input
-                  type="number"
-                  step="0.01"
-                  {...form.register("price")}
-                />
-              </FormField>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                label="Duration (minutes)"
-                error={form.formState.errors.duration?.message}
-                required
-              >
-                <Input type="number" {...form.register("duration")} />
-              </FormField>
-              <FormField label="Image URL">
-                <Input placeholder="https://..." {...form.register("image")} />
-              </FormField>
-            </div>
-
-            <FormField
-              label="Description"
-              error={form.formState.errors.description?.message}
-              required
-            >
-              <Textarea {...form.register("description")} />
-            </FormField>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setModalOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                isLoading={createService.isPending || updateService.isPending}
-              >
-                {editing ? "Save Changes" : "Create Service"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <ServiceFormDialog
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        editing={editing}
+        branches={branchesRes?.data ?? []}
+        existingCategories={existingCategories}
+        isSubmitting={
+          createService.isPending ||
+          updateService.isPending ||
+          assigningBranches
+        }
+        onSubmitValues={onSubmitValues}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

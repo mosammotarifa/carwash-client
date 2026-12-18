@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { CalendarDays, Plus, Save, Trash2 } from "lucide-react";
 import { DAY_NAMES } from "@/constants";
@@ -77,8 +78,13 @@ export default function BranchAvailabilityPage() {
   if (!branchId) {
     return (
       <EmptyState
-        title="Branch not assigned"
-        description="Contact an admin to assign a branch before configuring availability."
+        title="Branch profile not set up yet"
+        description="Create your branch profile before configuring weekly operating hours and booking slots."
+        action={
+          <Link href="/branch/profile">
+            <Button>Create Branch Profile</Button>
+          </Link>
+        }
       />
     );
   }

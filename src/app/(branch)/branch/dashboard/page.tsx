@@ -32,8 +32,13 @@ export default function BranchDashboardPage() {
   if (!hasBranch) {
     return (
       <EmptyState
-        title="Branch not assigned yet"
-        description="Your branch user account has not been linked to a physical branch by an administrator yet."
+        title="Branch profile not set up yet"
+        description="Create your branch profile to start configuring services, operating hours, and receiving bookings."
+        action={
+          <Link href="/branch/profile">
+            <Button>Create Branch Profile</Button>
+          </Link>
+        }
       />
     );
   }

@@ -1,46 +1,56 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import axios from "axios";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Building2, Save } from "lucide-react";
+import { AlertTriangle, Building2, LocateFixed, Plus, Save } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
-import { useBranch, useUpdateBranch } from "@/features/branches/branches.hooks";
+import {
+  useBranch,
+  useCreateBranch,
+  useUpdateBranch,
+} from "@/features/branches/branches.hooks";
 import { branchSchema, type BranchFormValues } from "@/validators";
 import { getApiErrorMessage } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { FormField } from "@/components/forms/form-field";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { ErrorState } from "@/components/shared/error-state";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 export default function BranchProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const branchId = user?.branchId || "";
+  const isCreateMode = !branchId;
+
   const { data, isLoading, isError, refetch } = useBranch(branchId);
+  const createBranch = useCreateBranch();
   const updateBranch = useUpdateBranch(branchId);
+  const [locating, setLocating] = useState(false);
+  const [permissionNote, setPermissionNote] = useState<string | null>(null);
 
   const form = useForm<BranchFormValues>({
     resolver: zodResolver(branchSchema),
     defaultValues: {
       name: "",
+      slug: "",
       description: "",
       logo: "",
       coverImage: "",
-      phone: "",
-      email: "",
+      phone: user?.phone || "",
+      email: user?.email || "",
       address: "",
       city: "",
       area: "",
       postalCode: "",
       longitude: 90.4125,
       latitude: 23.8103,
-      ownerName: "",
+      ownerName: user?.name || "",
     },
   });
 
@@ -49,6 +59,7 @@ export default function BranchProfilePage() {
     if (b) {
       form.reset({
         name: b.name,
+        slug: b.slug || "",
         description: b.description || "",
         logo: b.logo || "",
         coverImage: b.coverImage || "",
@@ -62,61 +73,136 @@ export default function BranchProfilePage() {
         latitude: b.location?.coordinates?.[1] ?? 23.8103,
         ownerName: b.ownerName || "",
       });
+    } else if (isCreateMode && user) {
+      form.reset({
+        name: "",
+        slug: "",
+        description: "",
+        logo: "",
+        coverImage: "",
+        phone: user.phone || "",
+        email: user.email || "",
+        address: "",
+        city: "",
+        area: "",
+        postalCode: "",
+        longitude: 90.4125,
+        latitude: 23.8103,
+        ownerName: user.name || "",
+      });
     }
-  }, [data, form]);
+  }, [data, isCreateMode, user, form]);
 
-  if (!branchId) {
-    return (
-      <EmptyState
-        icon={Building2}
-        title="No branch linked"
-        description="Contact an admin to link your account to a car wash branch."
-      />
+  const handleDetectLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error("Geolocation is not supported by your browser");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        form.setValue("longitude", Number(pos.coords.longitude.toFixed(6)));
+        form.setValue("latitude", Number(pos.coords.latitude.toFixed(6)));
+        setLocating(false);
+        toast.success("Coordinates updated from current location");
+      },
+      () => {
+        setLocating(false);
+        toast.error("Unable to access your current location");
+      },
     );
-  }
+  };
 
-  if (isLoading) return <LoadingSpinner label="Loading branch profile..." />;
-  if (isError || !data?.data) {
+  if (!isCreateMode && isLoading) {
+    return <LoadingSpinner label="Loading branch profile..." />;
+  }
+  if (!isCreateMode && (isError || !data?.data)) {
     return <ErrorState onRetry={() => refetch()} />;
   }
 
   const onSubmit = async (values: BranchFormValues) => {
+    setPermissionNote(null);
+    const payload = {
+      name: values.name,
+      slug: values.slug || undefined,
+      description: values.description || "",
+      logo: values.logo || "",
+      coverImage: values.coverImage || "",
+      phone: values.phone,
+      email: values.email,
+      address: values.address,
+      city: values.city,
+      area: values.area,
+      postalCode: values.postalCode || "",
+      ownerName: values.ownerName || "",
+      location: {
+        coordinates: [values.longitude, values.latitude] as [number, number],
+      },
+    };
+
     try {
-      await updateBranch.mutateAsync({
-        name: values.name,
-        description: values.description || "",
-        logo: values.logo || "",
-        coverImage: values.coverImage || "",
-        phone: values.phone,
-        email: values.email,
-        address: values.address,
-        city: values.city,
-        area: values.area,
-        postalCode: values.postalCode || "",
-        ownerName: values.ownerName || "",
-        location: {
-          coordinates: [values.longitude, values.latitude],
-        },
-      });
-      toast.success("Branch profile updated");
+      if (isCreateMode) {
+        await createBranch.mutateAsync({
+          ...payload,
+          ...(user?.userId && { userId: user.userId }),
+        });
+        await refreshProfile();
+        toast.success("Branch profile created and linked to your account!");
+      } else {
+        await updateBranch.mutateAsync(payload);
+        toast.success("Branch profile updated");
+      }
     } catch (error) {
-      toast.error(getApiErrorMessage(error, "Failed to update branch profile"));
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        setPermissionNote(
+          "Your backend currently restricts branch creation (POST /api/v1/branches) to Admin accounts. Allow the 'branch' role on POST /branches in the backend or ask an Admin to create and link your branch.",
+        );
+      }
+      toast.error(
+        getApiErrorMessage(
+          error,
+          isCreateMode
+            ? "Failed to create branch profile"
+            : "Failed to update branch profile",
+        ),
+      );
     }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Branch Profile"
-        description="Update public branch details, branding imagery, contact info, and geo coordinates."
+        title={isCreateMode ? "Create Branch Profile" : "Branch Profile"}
+        description={
+          isCreateMode
+            ? "Set up your physical car wash branch details so customers can discover and book your services."
+            : "Update public branch details, branding imagery, contact info, and geo coordinates."
+        }
       />
 
+      {permissionNote && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>{permissionNote}</p>
+        </div>
+      )}
+
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-sky-600" />
-            Branch Information
+            {isCreateMode ? "New Branch Details" : "Branch Information"}
           </CardTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleDetectLocation}
+            isLoading={locating}
+          >
+            <LocateFixed className="h-4 w-4 text-sky-600" />
+            Use Current Location
+          </Button>
         </CardHeader>
         <CardContent>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
@@ -126,7 +212,21 @@ export default function BranchProfilePage() {
                 error={form.formState.errors.name?.message}
                 required
               >
-                <Input {...form.register("name")} />
+                <Input
+                  placeholder="e.g., SparkWash Banani"
+                  {...form.register("name")}
+                />
+              </FormField>
+              <FormField
+                label="URL Slug"
+                hint="Optional — lowercase letters, numbers, and hyphens"
+                error={form.formState.errors.slug?.message}
+              >
+                <Input
+                  placeholder="sparkwash-banani"
+                  disabled={!isCreateMode}
+                  {...form.register("slug")}
+                />
               </FormField>
               <FormField
                 label="Owner / Manager Name"
@@ -139,14 +239,27 @@ export default function BranchProfilePage() {
                 error={form.formState.errors.phone?.message}
                 required
               >
-                <Input {...form.register("phone")} />
+                <Input
+                  placeholder="01712345678"
+                  {...form.register("phone")}
+                />
               </FormField>
               <FormField
-                label="Email"
+                label="Branch Email"
                 error={form.formState.errors.email?.message}
                 required
               >
-                <Input type="email" {...form.register("email")} />
+                <Input
+                  type="email"
+                  placeholder="branch@sparkwash.app"
+                  {...form.register("email")}
+                />
+              </FormField>
+              <FormField
+                label="Postal Code"
+                error={form.formState.errors.postalCode?.message}
+              >
+                <Input placeholder="1213" {...form.register("postalCode")} />
               </FormField>
               <FormField
                 label="Logo URL"
@@ -169,64 +282,74 @@ export default function BranchProfilePage() {
                 error={form.formState.errors.address?.message}
                 required
               >
-                <Input {...form.register("address")} />
+                <Input
+                  placeholder="Road 11, Block F, Banani"
+                  {...form.register("address")}
+                />
               </FormField>
               <FormField
                 label="City"
                 error={form.formState.errors.city?.message}
                 required
               >
-                <Input {...form.register("city")} />
+                <Input placeholder="Dhaka" {...form.register("city")} />
               </FormField>
               <FormField
                 label="Area"
                 error={form.formState.errors.area?.message}
                 required
               >
-                <Input {...form.register("area")} />
+                <Input placeholder="Banani" {...form.register("area")} />
               </FormField>
               <FormField
-                label="Postal Code"
-                error={form.formState.errors.postalCode?.message}
+                label="Longitude"
+                error={form.formState.errors.longitude?.message}
+                required
               >
-                <Input {...form.register("postalCode")} />
+                <Input
+                  type="number"
+                  step="any"
+                  {...form.register("longitude")}
+                />
               </FormField>
-              <div className="grid grid-cols-2 gap-3">
-                <FormField
-                  label="Longitude"
-                  error={form.formState.errors.longitude?.message}
-                  required
-                >
-                  <Input
-                    type="number"
-                    step="any"
-                    {...form.register("longitude")}
-                  />
-                </FormField>
-                <FormField
-                  label="Latitude"
-                  error={form.formState.errors.latitude?.message}
-                  required
-                >
-                  <Input
-                    type="number"
-                    step="any"
-                    {...form.register("latitude")}
-                  />
-                </FormField>
-              </div>
+              <FormField
+                label="Latitude"
+                error={form.formState.errors.latitude?.message}
+                required
+              >
+                <Input
+                  type="number"
+                  step="any"
+                  {...form.register("latitude")}
+                />
+              </FormField>
               <FormField
                 label="Description"
                 className="sm:col-span-2"
                 error={form.formState.errors.description?.message}
               >
-                <Textarea {...form.register("description")} />
+                <Textarea
+                  placeholder="Describe your car wash branch, equipment, and specialties..."
+                  {...form.register("description")}
+                />
               </FormField>
             </div>
 
-            <Button type="submit" isLoading={updateBranch.isPending}>
-              <Save className="h-4 w-4" />
-              Save Branch Profile
+            <Button
+              type="submit"
+              isLoading={createBranch.isPending || updateBranch.isPending}
+            >
+              {isCreateMode ? (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Create Branch Profile
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  Save Branch Profile
+                </>
+              )}
             </Button>
           </form>
         </CardContent>

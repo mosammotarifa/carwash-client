@@ -34,7 +34,18 @@ export const branchSchema = z.object({
 export type BranchFormValues = z.infer<typeof branchSchema>;
 
 export const branchServiceSchema = z.object({
-  serviceId: z.string().trim().min(1, "Please select a global service"),
+  name: z.string().trim().min(2, "Service name is required"),
+  slug: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (val) => !val || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(val),
+      "Slug must contain lowercase letters, numbers, and hyphens",
+    ),
+  category: z.string().trim().min(1, "Category is required"),
+  description: z.string().trim().min(5, "Description must be at least 5 characters"),
+  image: z.string().trim().optional(),
   price: z.coerce
     .number({ invalid_type_error: "Price must be a number" })
     .positive("Price must be greater than 0"),

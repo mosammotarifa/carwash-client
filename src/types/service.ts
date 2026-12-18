@@ -1,6 +1,7 @@
 export interface Service {
   _id: string;
   name: string;
+  slug?: string;
   description: string;
   price: number;
   duration: number;
@@ -24,6 +25,7 @@ export interface ServicesQueryParams {
 
 export interface CreateServicePayload {
   name: string;
+  slug?: string;
   description: string;
   price: number;
   duration?: number;

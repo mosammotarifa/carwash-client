@@ -1,19 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import axios from "axios";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Clock, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { SERVICE_CATEGORIES } from "@/constants";
 import { useAuth } from "@/providers/auth-provider";
-import { useServices } from "@/features/services/services.hooks";
+import { servicesApi } from "@/features/services/services.api";
+import { serviceKeys } from "@/features/services/services.hooks";
 import {
   useBranchServices,
   useRemoveBranchService,
   useUpdateBranchService,
   useUpsertBranchService,
 } from "@/features/branches/branches.hooks";
-import { branchServiceSchema, type BranchServiceFormValues } from "@/validators";
+import { BranchServiceFormDialog } from "@/features/branches/components/branch-service-form-dialog";
+import type { BranchServiceFormValues } from "@/validators";
 import type { BranchService } from "@/types";
 import {
   formatCurrency,
@@ -21,29 +25,21 @@ import {
   getApiErrorMessage,
 } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { FormField } from "@/components/forms/form-field";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { SafeImage } from "@/components/shared/safe-image";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 export default function BranchServicesPage() {
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const branchId = user?.branchId || "";
 
-  const { data: globalRes } = useServices({ limit: 100 });
   const { data: branchServicesRes, isLoading, isError, refetch } =
     useBranchServices(branchId, true);
 
@@ -54,62 +50,45 @@ export default function BranchServicesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BranchService | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BranchService | null>(null);
-
-  const form = useForm<BranchServiceFormValues>({
-    resolver: zodResolver(branchServiceSchema),
-    defaultValues: {
-      serviceId: "",
-      price: 300,
-      duration: 30,
-      isAvailable: true,
-    },
-  });
+  const [creatingService, setCreatingService] = useState(false);
+  const [permissionNote, setPermissionNote] = useState<string | null>(null);
 
   if (!branchId) {
     return (
       <EmptyState
-        title="Branch not assigned"
-        description="Your account must be linked to a branch before managing services."
+        title="Branch profile not set up yet"
+        description="Create your branch profile before creating and pricing services."
+        action={
+          <Link href="/branch/profile">
+            <Button>Create Branch Profile</Button>
+          </Link>
+        }
       />
     );
   }
 
-  const globalServices = globalRes?.data ?? [];
   const branchServices = branchServicesRes?.data ?? [];
+  const existingCategories = Array.from(
+    new Set([
+      ...SERVICE_CATEGORIES,
+      ...branchServices.map((s) => s.category || "").filter(Boolean),
+    ]),
+  );
 
   const openAdd = () => {
     setEditing(null);
-    const firstGlobal = globalServices[0];
-    form.reset({
-      serviceId: firstGlobal?._id || "",
-      price: firstGlobal?.price ?? 300,
-      duration: firstGlobal?.duration ?? 30,
-      isAvailable: true,
-    });
+    setPermissionNote(null);
     setDialogOpen(true);
   };
 
   const openEdit = (bs: BranchService) => {
     setEditing(bs);
-    form.reset({
-      serviceId: bs.serviceId,
-      price: bs.price,
-      duration: bs.duration ?? 30,
-      isAvailable: bs.isAvailable,
-    });
+    setPermissionNote(null);
     setDialogOpen(true);
   };
 
-  const onGlobalSelectChange = (serviceId: string) => {
-    form.setValue("serviceId", serviceId);
-    const matched = globalServices.find((g) => g._id === serviceId);
-    if (matched) {
-      form.setValue("price", matched.price);
-      form.setValue("duration", matched.duration);
-    }
-  };
-
-  const onSubmit = async (values: BranchServiceFormValues) => {
+  const onSubmitValues = async (values: BranchServiceFormValues) => {
+    setPermissionNote(null);
     try {
       if (editing) {
         await updateService.mutateAsync({
@@ -121,13 +100,41 @@ export default function BranchServicesPage() {
           },
         });
         toast.success("Branch service updated");
-      } else {
-        await upsertService.mutateAsync(values);
-        toast.success("Service enabled for your branch");
+        setDialogOpen(false);
+        return;
       }
+
+      setCreatingService(true);
+      const createdRes = await servicesApi.create({
+        name: values.name,
+        slug: values.slug || undefined,
+        category: values.category,
+        description: values.description,
+        image: values.image || undefined,
+        price: values.price,
+        duration: values.duration,
+        isActive: true,
+      });
+
+      await upsertService.mutateAsync({
+        serviceId: createdRes.data._id,
+        price: values.price,
+        duration: values.duration,
+        isAvailable: values.isAvailable,
+      });
+
+      await queryClient.invalidateQueries({ queryKey: serviceKeys.all });
+      toast.success("Service created and added to your branch!");
       setDialogOpen(false);
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        setPermissionNote(
+          "Your backend currently restricts POST /api/v1/services to Admin accounts. Allow the 'branch' role on POST /services in the backend to let branches create new services directly.",
+        );
+      }
       toast.error(getApiErrorMessage(error, "Failed to save branch service"));
+    } finally {
+      setCreatingService(false);
     }
   };
 
@@ -160,11 +167,11 @@ export default function BranchServicesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Branch Services & Pricing"
-        description="Enable global car wash packages for your branch and customize branch-specific prices."
+        description="Create services and manage your branch pricing, duration, and availability."
         actions={
-          <Button onClick={openAdd} disabled={globalServices.length === 0}>
+          <Button onClick={openAdd}>
             <Plus className="h-4 w-4" />
-            Add / Enable Service
+            Create Service
           </Button>
         }
       />
@@ -176,76 +183,93 @@ export default function BranchServicesPage() {
       ) : branchServices.length === 0 ? (
         <EmptyState
           icon={Sparkles}
-          title="No services enabled yet"
-          description="Enable services from the platform catalog so customers can book them at your branch."
-          action={<Button onClick={openAdd}>Enable First Service</Button>}
+          title="No services created yet"
+          description="Create your first car wash service so customers can book at your branch."
+          action={<Button onClick={openAdd}>Create First Service</Button>}
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {branchServices.map((bs) => (
-            <Card key={bs._id}>
-              <CardContent className="p-5 space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-slate-400">
-                      {bs.category || "General"}
-                    </p>
-                    <h3 className="text-base font-semibold text-slate-900">
-                      {bs.name}
-                    </h3>
-                  </div>
+            <Card key={bs._id} className="flex flex-col overflow-hidden">
+              <div className="relative h-40 w-full bg-slate-900">
+                <SafeImage
+                  src={bs.image}
+                  alt={bs.name}
+                  category={bs.category}
+                  className="h-full w-full"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-slate-950/25" />
+                <div className="absolute left-3 right-3 top-3 flex items-center justify-between gap-2">
+                  <Badge className="bg-white/95 text-slate-900">
+                    {bs.category || "Service"}
+                  </Badge>
                   <StatusBadge
                     status={bs.isAvailable ? "active" : "inactive"}
                   />
                 </div>
+                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-0.5 text-xs backdrop-blur-xs">
+                    <Clock className="h-3 w-3 text-sky-400" />
+                    {formatDuration(bs.duration)}
+                  </span>
+                  <span className="rounded-full bg-sky-600 px-3 py-0.5 text-xs font-bold shadow-xs">
+                    {formatCurrency(bs.price)}
+                  </span>
+                </div>
+              </div>
 
-                <p className="text-xs text-slate-600 line-clamp-2">
-                  {bs.description}
-                </p>
-
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
-                  <div>
-                    <p className="text-slate-400">Branch Price</p>
-                    <p className="mt-0.5 text-sm font-bold text-slate-900">
-                      {formatCurrency(bs.price)}
-                    </p>
-                    <p className="text-[10px] text-slate-400">
-                      Base: {formatCurrency(bs.basePrice)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-400">Duration</p>
-                    <p className="mt-0.5 text-sm font-semibold text-slate-800">
-                      {formatDuration(bs.duration)}
-                    </p>
-                  </div>
+              <CardContent className="flex flex-1 flex-col justify-between p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold text-slate-900">
+                    {bs.name}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-slate-600 line-clamp-2">
+                    {bs.description}
+                  </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => toggleAvailability(bs)}
-                  >
-                    {bs.isAvailable ? "Disable" : "Enable"}
-                  </Button>
-                  <div className="flex gap-1.5">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
+                    <div>
+                      <p className="text-slate-400">Branch Price</p>
+                      <p className="text-base font-bold text-slate-900">
+                        {formatCurrency(bs.price)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-slate-400">Global Base</p>
+                      <p className="font-semibold text-slate-600">
+                        {formatCurrency(bs.basePrice)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => openEdit(bs)}
+                      onClick={() => toggleAvailability(bs)}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit
+                      {bs.isAvailable ? "Disable" : "Enable"}
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-rose-600 hover:bg-rose-50"
-                      onClick={() => setDeleteTarget(bs)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEdit(bs)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-600 hover:bg-rose-50"
+                        onClick={() => setDeleteTarget(bs)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -254,85 +278,18 @@ export default function BranchServicesPage() {
         </div>
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent onClose={() => setDialogOpen(false)}>
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? `Edit ${editing.name}` : "Enable Branch Service"}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {!editing && (
-              <FormField
-                label="Global Service"
-                error={form.formState.errors.serviceId?.message}
-                required
-              >
-                <Select
-                  value={form.watch("serviceId")}
-                  onChange={(e) => onGlobalSelectChange(e.target.value)}
-                >
-                  <option value="">Choose a service...</option>
-                  {globalServices.map((g) => (
-                    <option key={g._id} value={g._id}>
-                      {g.name} (Base: {formatCurrency(g.price)})
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                label="Branch Price"
-                error={form.formState.errors.price?.message}
-                required
-              >
-                <Input
-                  type="number"
-                  step="0.01"
-                  {...form.register("price")}
-                />
-              </FormField>
-              <FormField
-                label="Duration (minutes)"
-                error={form.formState.errors.duration?.message}
-                required
-              >
-                <Input type="number" {...form.register("duration")} />
-              </FormField>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.watch("isAvailable")}
-                onChange={(e) =>
-                  form.setValue("isAvailable", e.target.checked)
-                }
-                className="h-4 w-4 rounded border-slate-300 text-sky-600"
-              />
-              Available for customer booking
-            </label>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                isLoading={upsertService.isPending || updateService.isPending}
-              >
-                Save Service
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <BranchServiceFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        editing={editing}
+        existingCategories={existingCategories}
+        isSubmitting={
+          creatingService || upsertService.isPending || updateService.isPending
+        }
+        permissionNote={permissionNote}
+        onClearPermissionNote={() => setPermissionNote(null)}
+        onSubmitValues={onSubmitValues}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

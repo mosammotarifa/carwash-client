@@ -21,11 +21,12 @@ import { ROLES, SERVICE_CATEGORIES } from "@/constants";
 import { useAuth } from "@/providers/auth-provider";
 import { useBranches, useNearbyBranches } from "@/features/branches/branches.hooks";
 import { useServices } from "@/features/services/services.hooks";
-import { cn } from "@/lib/utils";
+import { cn, getApiErrorMessage } from "@/lib/utils";
 import { BranchCard } from "@/features/branches/components/branch-card";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { CardGridSkeleton } from "@/components/shared/loading-spinner";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -116,13 +117,31 @@ export default function HomePage() {
   );
   const [locating, setLocating] = useState(false);
 
-  const { data: branchesRes, isLoading: branchesLoading } = useBranches({
+  const {
+    data: branchesRes,
+    isLoading: branchesLoading,
+    isError: branchesError,
+    error: branchesErrorObj,
+    refetch: refetchBranches,
+  } = useBranches({
     limit: 3,
   });
-  const { data: nearbyRes, isLoading: nearbyLoading } = useNearbyBranches(
+  const {
+    data: nearbyRes,
+    isLoading: nearbyLoading,
+    isError: nearbyError,
+    error: nearbyErrorObj,
+    refetch: refetchNearby,
+  } = useNearbyBranches(
     coords ? { lng: coords.lng, lat: coords.lat, maxDistance: 25000, limit: 3 } : null,
   );
-  const { data: servicesRes, isLoading: servicesLoading } = useServices({
+  const {
+    data: servicesRes,
+    isLoading: servicesLoading,
+    isError: servicesError,
+    error: servicesErrorObj,
+    refetch: refetchServices,
+  } = useServices({
     limit: 6,
     category: selectedCategory || undefined,
   });
@@ -154,10 +173,13 @@ export default function HomePage() {
     );
   };
 
+  const showingNearbyBranches = Boolean(coords);
   const displayedBranches =
-    coords && nearbyRes?.data
+    showingNearbyBranches && nearbyRes?.data
       ? nearbyRes.data
       : (branchesRes?.data ?? []);
+  const branchesHasError = showingNearbyBranches ? nearbyError : branchesError;
+  const branchesErr = showingNearbyBranches ? nearbyErrorObj : branchesErrorObj;
 
   return (
     <div>
@@ -372,6 +394,14 @@ export default function HomePage() {
 
         {branchesLoading || (coords && nearbyLoading) ? (
           <CardGridSkeleton count={3} />
+        ) : branchesHasError ? (
+          <ErrorState
+            title="Could not load branches"
+            message={getApiErrorMessage(branchesErr)}
+            onRetry={() =>
+              showingNearbyBranches ? refetchNearby() : refetchBranches()
+            }
+          />
         ) : displayedBranches.length === 0 ? (
           <EmptyState
             icon={MapPin}
@@ -439,6 +469,12 @@ export default function HomePage() {
 
           {servicesLoading ? (
             <CardGridSkeleton count={3} />
+          ) : servicesError ? (
+            <ErrorState
+              title="Could not load services"
+              message={getApiErrorMessage(servicesErrorObj)}
+              onRetry={() => refetchServices()}
+            />
           ) : (servicesRes?.data ?? []).length === 0 ? (
             <EmptyState
               icon={Sparkles}

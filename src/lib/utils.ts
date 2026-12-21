@@ -1,7 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import axios from "axios";
-import { AUTH_COOKIE_NAME, AUTH_TOKEN_KEY } from "@/constants";
+import { API_BASE_URL, AUTH_COOKIE_NAME, AUTH_TOKEN_KEY } from "@/constants";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -83,6 +83,16 @@ export function getApiErrorMessage(
       if (first?.message) return first.message;
     }
     if (data?.message) return data.message;
+    if (!error.response && typeof window !== "undefined") {
+      const host = window.location.hostname;
+      const isDeployedHost = host !== "localhost" && host !== "127.0.0.1";
+      if (
+        isDeployedHost &&
+        (API_BASE_URL.includes("localhost") || API_BASE_URL.includes("127.0.0.1"))
+      ) {
+        return `Frontend API URL is still set to ${API_BASE_URL}. Configure NEXT_PUBLIC_API_URL to your deployed backend URL (e.g. https://your-api.com/api/v1) and redeploy.`;
+      }
+    }
     if (error.message) return error.message;
   }
   if (error instanceof Error && error.message) {

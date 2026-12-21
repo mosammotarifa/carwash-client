@@ -6,6 +6,7 @@ import { SERVICE_CATEGORIES } from "@/constants";
 import { useServices } from "@/features/services/services.hooks";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { useDebounce } from "@/hooks/use-debounce";
+import { getApiErrorMessage } from "@/lib/utils";
 import { CardGridSkeleton } from "@/components/shared/loading-spinner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -23,7 +24,7 @@ export default function ServicesPage() {
 
   const debouncedSearch = useDebounce(search);
 
-  const { data, isLoading, isError, refetch } = useServices({
+  const { data, isLoading, isError, error, refetch } = useServices({
     page,
     limit: 9,
     search: debouncedSearch || undefined,
@@ -118,7 +119,10 @@ export default function ServicesPage() {
       {isLoading ? (
         <CardGridSkeleton count={6} />
       ) : isError ? (
-        <ErrorState onRetry={() => refetch()} />
+        <ErrorState
+          message={getApiErrorMessage(error)}
+          onRetry={() => refetch()}
+        />
       ) : (data?.data ?? []).length === 0 ? (
         <EmptyState
           icon={Sparkles}

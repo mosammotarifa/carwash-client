@@ -1,5 +1,24 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+function normalizeApiBaseUrl(raw?: string): string {
+  const value = (raw || "").trim().replace(/\/+$/, "");
+  if (!value) {
+    return "http://localhost:5000/api/v1";
+  }
+
+  try {
+    const parsed = new URL(value);
+    if (parsed.pathname === "" || parsed.pathname === "/") {
+      return `${value}/api/v1`;
+    }
+  } catch {
+    // Allow relative paths (e.g. "/api/v1") if configured
+  }
+
+  return value;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(
+  process.env.NEXT_PUBLIC_API_URL,
+);
 
 export const AUTH_TOKEN_KEY = "carwash_auth_token";
 export const AUTH_COOKIE_NAME = "carwash_token";

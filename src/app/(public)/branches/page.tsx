@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useBranches, useNearbyBranches } from "@/features/branches/branches.hooks";
 import { BranchCard } from "@/features/branches/components/branch-card";
 import { useDebounce } from "@/hooks/use-debounce";
+import { getApiErrorMessage } from "@/lib/utils";
 import { CardGridSkeleton, LoadingSpinner } from "@/components/shared/loading-spinner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -29,7 +30,7 @@ function BranchesContent() {
   const debouncedCity = useDebounce(city);
   const debouncedArea = useDebounce(area);
 
-  const { data, isLoading, isError, refetch } = useBranches({
+  const { data, isLoading, isError, error: branchesErrorObj, refetch } = useBranches({
     page,
     limit: 9,
     search: debouncedSearch || undefined,
@@ -41,6 +42,8 @@ function BranchesContent() {
     data: nearbyData,
     isLoading: nearbyLoading,
     isError: nearbyError,
+    error: nearbyErrorObj,
+    refetch: refetchNearby,
   } = useNearbyBranches(
     coords ? { lng: coords.lng, lat: coords.lat, maxDistance: 25000, limit: 12 } : null,
   );
@@ -146,7 +149,12 @@ function BranchesContent() {
       {loading ? (
         <CardGridSkeleton count={6} />
       ) : error ? (
-        <ErrorState onRetry={() => refetch()} />
+        <ErrorState
+          message={getApiErrorMessage(
+            showingNearby ? nearbyErrorObj : branchesErrorObj,
+          )}
+          onRetry={() => (showingNearby ? refetchNearby() : refetch())}
+        />
       ) : list.length === 0 ? (
         <EmptyState
           icon={MapPin}

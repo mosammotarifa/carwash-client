@@ -45,6 +45,7 @@ export interface BranchService {
   branchId: string;
   serviceId: string;
   name: string;
+  slug?: string;
   description: string;
   category: string | null;
   image: string | null;
@@ -56,13 +57,23 @@ export interface BranchService {
 }
 
 export interface UpsertBranchServicePayload {
-  serviceId: string;
+  serviceId?: string;
+  name?: string;
+  slug?: string;
+  description?: string;
+  category?: string;
+  image?: string;
   price?: number;
   duration?: number;
   isAvailable?: boolean;
 }
 
 export interface UpdateBranchServicePayload {
+  name?: string;
+  slug?: string;
+  description?: string;
+  category?: string;
+  image?: string;
   price?: number;
   duration?: number;
   isAvailable?: boolean;

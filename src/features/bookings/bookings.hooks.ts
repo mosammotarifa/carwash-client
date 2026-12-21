@@ -99,6 +99,26 @@ export function useUpdateBookingStatus() {
   });
 }
 
+export function useUpdateBookingPaymentStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      status,
+      note,
+    }: {
+      id: string;
+      status: string;
+      note?: string;
+    }) => bookingsApi.updatePaymentStatus(id, status, note),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: bookingKeys.all });
+      qc.invalidateQueries({ queryKey: ["payments"] });
+      qc.invalidateQueries({ queryKey: ["analytics"] });
+    },
+  });
+}
+
 export function useCancelBooking() {
   const qc = useQueryClient();
   return useMutation({

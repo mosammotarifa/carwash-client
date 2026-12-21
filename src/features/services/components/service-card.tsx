@@ -5,6 +5,7 @@ import { formatCurrency, formatDuration } from "@/lib/utils";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BookLinkButton } from "@/components/shared/book-link-button";
 import { SafeImage } from "@/components/shared/safe-image";
 
 interface ServiceCardProps {
@@ -79,12 +80,14 @@ export function ServiceCard({ service, previewOnly = false }: ServiceCardProps) 
                 Details
               </Button>
             </Link>
-            <Link href={`/customer/bookings/new?serviceId=${service._id}`}>
-              <Button size="sm" className="gap-1">
-                Book
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
+            <BookLinkButton
+              href={`/customer/bookings/new?serviceId=${service._id}`}
+              size="sm"
+              className="gap-1"
+            >
+              Book
+              <ArrowRight className="h-3.5 w-3.5" />
+            </BookLinkButton>
           </div>
         )}
       </CardFooter>

@@ -36,7 +36,9 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
         className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
         onClick={() => onOpenChange(false)}
       />
-      <div className="relative z-10 w-full max-w-lg">{children}</div>
+      <div className="relative z-10 flex w-full justify-center">
+        {children}
+      </div>
     </div>
   );
 }
@@ -53,7 +55,7 @@ export function DialogContent({
   return (
     <div
       className={cn(
-        "relative max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl",
+        "relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl",
         className,
       )}
     >

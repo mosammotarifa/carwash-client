@@ -1,22 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/constants";
 import {
-  useCreateService,
   useDeleteService,
   useServices,
   useUpdateService,
   useUpdateServiceStatus,
 } from "@/features/services/services.hooks";
-import {
-  branchKeys,
-  useBranches,
-} from "@/features/branches/branches.hooks";
-import { branchesApi } from "@/features/branches/branches.api";
 import { ServiceFormDialog } from "@/features/services/components/service-form-dialog";
 import { useDebounce } from "@/hooks/use-debounce";
 import type { ServiceFormValues } from "@/validators";
@@ -37,11 +30,9 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 
 export default function AdminServicesPage() {
-  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [assigningBranches, setAssigningBranches] = useState(false);
   const debouncedSearch = useDebounce(search);
 
   const { data, isLoading, isError, refetch } = useServices({
@@ -52,9 +43,6 @@ export default function AdminServicesPage() {
     includeInactive: "true",
   });
 
-  const { data: branchesRes } = useBranches({ limit: 100 });
-
-  const createService = useCreateService();
   const updateService = useUpdateService();
   const updateStatus = useUpdateServiceStatus();
   const deleteService = useDeleteService();
@@ -63,17 +51,13 @@ export default function AdminServicesPage() {
   const [editing, setEditing] = useState<Service | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
 
-  const openCreate = () => {
-    setEditing(null);
-    setModalOpen(true);
-  };
-
   const openEdit = (svc: Service) => {
     setEditing(svc);
     setModalOpen(true);
   };
 
   const onSubmitValues = async (values: ServiceFormValues) => {
+    if (!editing) return;
     try {
       const payload = {
         name: values.name,
@@ -86,46 +70,15 @@ export default function AdminServicesPage() {
         isActive: values.isActive,
       };
 
-      let savedService: Service;
-      if (editing) {
-        const res = await updateService.mutateAsync({
-          id: editing._id,
-          payload,
-        });
-        savedService = res.data;
-      } else {
-        const res = await createService.mutateAsync(payload);
-        savedService = res.data;
-      }
+      await updateService.mutateAsync({
+        id: editing._id,
+        payload,
+      });
 
-      const branchIds = values.branchIds ?? [];
-      if (branchIds.length > 0 && savedService?._id) {
-        setAssigningBranches(true);
-        await Promise.all(
-          branchIds.map((branchId) =>
-            branchesApi.upsertBranchService(branchId, {
-              serviceId: savedService._id,
-              price: savedService.price,
-              duration: savedService.duration,
-              isAvailable: savedService.isActive !== false,
-            }),
-          ),
-        );
-        await queryClient.invalidateQueries({ queryKey: branchKeys.all });
-        toast.success(
-          editing
-            ? `Service updated & enabled on ${branchIds.length} branch(es)`
-            : `Service created & enabled on ${branchIds.length} branch(es)`,
-        );
-      } else {
-        toast.success(editing ? "Service updated" : "Global service created");
-      }
-
+      toast.success("Service updated");
       setModalOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error, "Failed to save service"));
-    } finally {
-      setAssigningBranches(false);
+      toast.error(getApiErrorMessage(error, "Failed to update service"));
     }
   };
 
@@ -237,13 +190,7 @@ export default function AdminServicesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Global Services & Categories"
-        description="Define master car wash packages with categories, slugs, pricing, imagery, and branch assignments."
-        actions={
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Create Service
-          </Button>
-        }
+        description="Manage existing car wash packages, pricing, imagery, status, and branch assignments."
       />
 
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row">
@@ -293,16 +240,15 @@ export default function AdminServicesPage() {
       )}
 
       <ServiceFormDialog
+        key={editing?._id ?? "closed"}
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(nextOpen) => {
+          setModalOpen(nextOpen);
+          if (!nextOpen) setEditing(null);
+        }}
         editing={editing}
-        branches={branchesRes?.data ?? []}
         existingCategories={existingCategories}
-        isSubmitting={
-          createService.isPending ||
-          updateService.isPending ||
-          assigningBranches
-        }
+        isSubmitting={updateService.isPending}
         onSubmitValues={onSubmitValues}
       />
 

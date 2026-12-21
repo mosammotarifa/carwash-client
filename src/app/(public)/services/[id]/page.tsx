@@ -15,6 +15,7 @@ import { RatingStars } from "@/components/shared/rating-stars";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BookLinkButton } from "@/components/shared/book-link-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function ServiceDetailsPage() {
@@ -94,15 +95,14 @@ export default function ServiceDetailsPage() {
             </div>
 
             <div className="flex flex-wrap gap-3">
-              <Link
+              <BookLinkButton
                 href={`/customer/bookings/new?serviceId=${service._id}`}
-                className="flex-1"
+                size="lg"
+                className="flex-1 gap-2"
               >
-                <Button size="lg" className="w-full gap-2">
-                  Book This Service
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
+                Book This Service
+                <ArrowRight className="h-4 w-4" />
+              </BookLinkButton>
               <Link href="/branches">
                 <Button size="lg" variant="outline">
                   Find a Branch

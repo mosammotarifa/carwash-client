@@ -1,12 +1,20 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, RefreshCw } from "lucide-react";
-import { useMyPayments } from "@/features/payments/payments.hooks";
+import { toast } from "sonner";
+import {
+  useMyPayments,
+  useVerifyCheckoutSession,
+} from "@/features/payments/payments.hooks";
 import { useAuth } from "@/providers/auth-provider";
-import { formatCurrency, formatDateTime } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDateTime,
+  getApiErrorMessage,
+} from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -16,16 +24,45 @@ function PaymentSuccessContent() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("session_id");
   const { isAuthenticated } = useAuth();
+  const verifiedRef = useRef<string | null>(null);
 
-  const { data: paymentsRes, isLoading, refetch, isFetching } = useMyPayments(
-    { page: 1, limit: 10 },
-    isAuthenticated,
-  );
+  const verifySession = useVerifyCheckoutSession();
+  const {
+    data: paymentsRes,
+    isLoading,
+    refetch,
+    isFetching,
+  } = useMyPayments({ page: 1, limit: 10 }, isAuthenticated);
 
-  const matchedPayment = paymentsRes?.data?.find(
-    (p) => p.checkoutSessionId === sessionId,
-  );
+  useEffect(() => {
+    if (!sessionId || !isAuthenticated) return;
+    if (verifiedRef.current === sessionId) return;
+    verifiedRef.current = sessionId;
+
+    verifySession.mutate(sessionId, {
+      onError: (error) => {
+        toast.error(
+          getApiErrorMessage(error, "Could not verify payment session"),
+        );
+      },
+    });
+  }, [sessionId, isAuthenticated, verifySession]);
+
+  const matchedPayment =
+    verifySession.data?.data?.payment ||
+    paymentsRes?.data?.find((p) => p.checkoutSessionId === sessionId);
   const isVerifiedPaid = matchedPayment?.status === "paid";
+
+  const handleManualVerify = async () => {
+    if (sessionId) {
+      try {
+        await verifySession.mutateAsync(sessionId);
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, "Verification failed"));
+      }
+    }
+    await refetch();
+  };
 
   return (
     <div className="flex min-h-[80vh] items-center justify-center bg-slate-50 px-4 py-12">
@@ -51,14 +88,14 @@ function PaymentSuccessContent() {
           </CardTitle>
           <p className="mt-1 text-sm text-slate-600">
             {isVerifiedPaid
-              ? "Your booking has been confirmed by our payment verification webhook."
-              : "Checkout completed. Waiting for the backend webhook to finalize your payment and booking status."}
+              ? "Your payment is confirmed and your booking status has been updated."
+              : "Checkout completed. Confirming your payment status with Stripe now..."}
           </p>
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {isLoading ? (
-            <LoadingSpinner label="Checking payment status..." />
+          {isLoading || verifySession.isPending ? (
+            <LoadingSpinner label="Verifying payment with Stripe..." />
           ) : matchedPayment ? (
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
               <div className="flex items-center justify-between">
@@ -103,11 +140,11 @@ function PaymentSuccessContent() {
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={() => refetch()}
-                isLoading={isFetching}
+                onClick={handleManualVerify}
+                isLoading={isFetching || verifySession.isPending}
               >
                 <RefreshCw className="h-4 w-4" />
-                Refresh Status
+                Verify Payment Status
               </Button>
             )}
             <Link

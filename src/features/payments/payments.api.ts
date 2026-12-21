@@ -1,6 +1,7 @@
 import apiClient from "@/lib/axios";
 import type {
   ApiResponse,
+  Booking,
   CreateCheckoutPayload,
   CreateCheckoutResponseData,
   PaginatedResponse,
@@ -17,6 +18,38 @@ export const paymentsApi = {
     const { data } = await apiClient.post<
       ApiResponse<CreateCheckoutResponseData>
     >("/payments/create-checkout", payload);
+    return data;
+  },
+
+  verifySession: async (
+    sessionId: string,
+  ): Promise<
+    ApiResponse<{
+      payment: Payment;
+      booking?: Booking | null;
+      stripePaymentStatus?: string;
+    }>
+  > => {
+    const { data } = await apiClient.post<
+      ApiResponse<{
+        payment: Payment;
+        booking?: Booking | null;
+        stripePaymentStatus?: string;
+      }>
+    >("/payments/verify-session", { sessionId });
+    return data;
+  },
+
+  updateStatus: async (
+    id: string,
+    status: string,
+    note?: string,
+  ): Promise<
+    ApiResponse<{ payment: Payment; booking?: Booking | null }>
+  > => {
+    const { data } = await apiClient.patch<
+      ApiResponse<{ payment: Payment; booking?: Booking | null }>
+    >(`/payments/${id}/status`, { status, note });
     return data;
   },
 

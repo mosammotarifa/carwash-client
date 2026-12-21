@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/forms/form-field";
 
 export default function RegisterPage() {
@@ -113,10 +114,10 @@ export default function RegisterPage() {
             error={errors.password?.message}
             required
           >
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
               placeholder="At least 6 characters"
+              autoComplete="new-password"
               {...register("password")}
             />
           </FormField>
@@ -127,10 +128,10 @@ export default function RegisterPage() {
             error={errors.confirmPassword?.message}
             required
           >
-            <Input
+            <PasswordInput
               id="confirmPassword"
-              type="password"
               placeholder="Re-enter password"
+              autoComplete="new-password"
               {...register("confirmPassword")}
             />
           </FormField>

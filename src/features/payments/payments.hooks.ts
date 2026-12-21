@@ -57,6 +57,38 @@ export function useCreateCheckout() {
   });
 }
 
+export function useVerifyCheckoutSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => paymentsApi.verifySession(sessionId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: paymentKeys.all });
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      qc.invalidateQueries({ queryKey: ["analytics"] });
+    },
+  });
+}
+
+export function useUpdatePaymentStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      status,
+      note,
+    }: {
+      id: string;
+      status: string;
+      note?: string;
+    }) => paymentsApi.updateStatus(id, status, note),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: paymentKeys.all });
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      qc.invalidateQueries({ queryKey: ["analytics"] });
+    },
+  });
+}
+
 export function useRefundPayment() {
   const qc = useQueryClient();
   return useMutation({

@@ -9,7 +9,7 @@ export interface Payment {
   currency: string;
   paymentMethod: string;
   transactionId: string | null;
-  checkoutSessionId: string;
+  checkoutSessionId: string | null;
   status: PaymentStatus;
   failureReason?: string;
   refundId?: string;

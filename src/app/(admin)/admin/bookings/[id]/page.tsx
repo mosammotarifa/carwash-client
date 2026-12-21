@@ -23,6 +23,7 @@ import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { ErrorState } from "@/components/shared/error-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { FormField } from "@/components/forms/form-field";
+import { PaymentStatusUpdateCard } from "@/features/payments/components/payment-status-update-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -152,6 +153,10 @@ export default function AdminBookingDetailsPage() {
               </CardContent>
             </Card>
           )}
+          <PaymentStatusUpdateCard
+            bookingId={booking._id}
+            currentPaymentStatus={booking.paymentStatus}
+          />
         </div>
 
         <Card className="h-fit">

@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { Clock, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/constants";
 import { useAuth } from "@/providers/auth-provider";
-import { servicesApi } from "@/features/services/services.api";
 import { serviceKeys } from "@/features/services/services.hooks";
 import {
   useBranchServices,
@@ -50,7 +49,6 @@ export default function BranchServicesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BranchService | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BranchService | null>(null);
-  const [creatingService, setCreatingService] = useState(false);
   const [permissionNote, setPermissionNote] = useState<string | null>(null);
 
   if (!branchId) {
@@ -94,30 +92,29 @@ export default function BranchServicesPage() {
         await updateService.mutateAsync({
           serviceId: editing.serviceId,
           payload: {
+            name: values.name,
+            slug: values.slug || undefined,
+            category: values.category,
+            description: values.description,
+            image: values.image || "",
             price: values.price,
             duration: values.duration,
             isAvailable: values.isAvailable,
           },
         });
+        await queryClient.invalidateQueries({ queryKey: serviceKeys.all });
         toast.success("Branch service updated");
         setDialogOpen(false);
+        setEditing(null);
         return;
       }
 
-      setCreatingService(true);
-      const createdRes = await servicesApi.create({
+      await upsertService.mutateAsync({
         name: values.name,
         slug: values.slug || undefined,
         category: values.category,
         description: values.description,
-        image: values.image || undefined,
-        price: values.price,
-        duration: values.duration,
-        isActive: true,
-      });
-
-      await upsertService.mutateAsync({
-        serviceId: createdRes.data._id,
+        image: values.image || "",
         price: values.price,
         duration: values.duration,
         isAvailable: values.isAvailable,
@@ -129,12 +126,10 @@ export default function BranchServicesPage() {
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 403) {
         setPermissionNote(
-          "Your backend currently restricts POST /api/v1/services to Admin accounts. Allow the 'branch' role on POST /services in the backend to let branches create new services directly.",
+          "Your account does not have permission for this branch service action.",
         );
       }
       toast.error(getApiErrorMessage(error, "Failed to save branch service"));
-    } finally {
-      setCreatingService(false);
     }
   };
 
@@ -144,6 +139,7 @@ export default function BranchServicesPage() {
         serviceId: bs.serviceId,
         payload: { isAvailable: !bs.isAvailable },
       });
+      await queryClient.invalidateQueries({ queryKey: serviceKeys.all });
       toast.success(
         `${bs.name} ${!bs.isAvailable ? "enabled" : "disabled"}`,
       );
@@ -156,6 +152,7 @@ export default function BranchServicesPage() {
     if (!deleteTarget) return;
     try {
       await removeService.mutateAsync(deleteTarget.serviceId);
+      await queryClient.invalidateQueries({ queryKey: serviceKeys.all });
       toast.success("Service removed from branch");
       setDeleteTarget(null);
     } catch (error) {
@@ -279,13 +276,15 @@ export default function BranchServicesPage() {
       )}
 
       <BranchServiceFormDialog
+        key={editing?._id ?? "new"}
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setDialogOpen(nextOpen);
+          if (!nextOpen) setEditing(null);
+        }}
         editing={editing}
         existingCategories={existingCategories}
-        isSubmitting={
-          creatingService || upsertService.isPending || updateService.isPending
-        }
+        isSubmitting={upsertService.isPending || updateService.isPending}
         permissionNote={permissionNote}
         onClearPermissionNote={() => setPermissionNote(null)}
         onSubmitValues={onSubmitValues}

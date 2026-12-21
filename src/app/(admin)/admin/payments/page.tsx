@@ -10,6 +10,7 @@ import {
   useAllPayments,
   usePaymentStats,
   useRefundPayment,
+  useUpdatePaymentStatus,
 } from "@/features/payments/payments.hooks";
 import { useBranches } from "@/features/branches/branches.hooks";
 import { refundSchema, type RefundFormValues } from "@/validators";
@@ -58,6 +59,18 @@ export default function AdminPaymentsPage() {
   });
 
   const refundPayment = useRefundPayment();
+  const updatePaymentStatus = useUpdatePaymentStatus();
+
+  const handleStatusChange = async (paymentId: string, nextStatus: string) => {
+    try {
+      await updatePaymentStatus.mutateAsync({ id: paymentId, status: nextStatus });
+      toast.success(`Payment status updated to ${nextStatus}`);
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, "Failed to update payment status"),
+      );
+    }
+  };
 
   const refundForm = useForm<RefundFormValues>({
     resolver: zodResolver(refundSchema),
@@ -94,7 +107,10 @@ export default function AdminPaymentsPage() {
       header: "Transaction",
       cell: (p) => (
         <span className="font-mono text-xs text-slate-600">
-          {p.transactionId || p.checkoutSessionId.slice(0, 18) + "..."}
+          {p.transactionId ||
+            (p.checkoutSessionId
+              ? p.checkoutSessionId.slice(0, 18) + "..."
+              : "Manual")}
         </span>
       ),
     },
@@ -132,19 +148,34 @@ export default function AdminPaymentsPage() {
       key: "actions",
       header: "Actions",
       className: "text-right",
-      cell: (p) =>
-        p.status === "paid" ? (
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => openRefund(p)}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Refund
-          </Button>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        ),
+      cell: (p) => (
+        <div className="flex items-center justify-end gap-2">
+          <div className="w-32">
+            <Select
+              value={p.status}
+              disabled={updatePaymentStatus.isPending}
+              onChange={(e) => handleStatusChange(p._id, e.target.value)}
+              aria-label="Change payment status"
+            >
+              {Object.values(PAYMENT_STATUSES).map((st) => (
+                <option key={st} value={st}>
+                  {st.toUpperCase()}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {p.status === "paid" && p.transactionId && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => openRefund(p)}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Refund
+            </Button>
+          )}
+        </div>
+      ),
     },
   ];
 

@@ -30,7 +30,7 @@ import { SafeImage } from "@/components/shared/safe-image";
 import { RatingStars } from "@/components/shared/rating-stars";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { BookLinkButton } from "@/components/shared/book-link-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function BranchDetailsPage() {
@@ -98,12 +98,14 @@ export default function BranchDetailsPage() {
               </h1>
             </div>
 
-            <Link href={`/customer/bookings/new?branchId=${branch._id}`}>
-              <Button size="lg" className="gap-2">
-                Book Appointment
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
+            <BookLinkButton
+              href={`/customer/bookings/new?branchId=${branch._id}`}
+              size="lg"
+              className="gap-2"
+            >
+              Book Appointment
+              <ArrowRight className="h-4 w-4" />
+            </BookLinkButton>
           </div>
         </div>
 
@@ -177,11 +179,12 @@ export default function BranchDetailsPage() {
                         <Clock className="h-3.5 w-3.5 text-sky-600" />
                         {formatDuration(svc.duration)}
                       </span>
-                      <Link
+                      <BookLinkButton
                         href={`/customer/bookings/new?branchId=${branch._id}&serviceId=${svc.serviceId}`}
+                        size="sm"
                       >
-                        <Button size="sm">Select</Button>
-                      </Link>
+                        Select
+                      </BookLinkButton>
                     </div>
                   </CardContent>
                 </Card>

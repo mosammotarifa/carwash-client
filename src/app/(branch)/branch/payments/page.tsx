@@ -36,7 +36,10 @@ export default function BranchPaymentsPage() {
       header: "Transaction",
       cell: (p) => (
         <span className="font-mono text-xs text-slate-600">
-          {p.transactionId || p.checkoutSessionId.slice(0, 18) + "..."}
+          {p.transactionId ||
+            (p.checkoutSessionId
+              ? p.checkoutSessionId.slice(0, 18) + "..."
+              : "Manual")}
         </span>
       ),
     },

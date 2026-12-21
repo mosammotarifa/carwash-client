@@ -17,7 +17,8 @@ import {
   Star,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SERVICE_CATEGORIES } from "@/constants";
+import { ROLES, SERVICE_CATEGORIES } from "@/constants";
+import { useAuth } from "@/providers/auth-provider";
 import { useBranches, useNearbyBranches } from "@/features/branches/branches.hooks";
 import { useServices } from "@/features/services/services.hooks";
 import { cn } from "@/lib/utils";
@@ -107,6 +108,7 @@ const TESTIMONIALS = [
 
 export default function HomePage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [cityQuery, setCityQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [coords, setCoords] = useState<{ lng: number; lat: number } | null>(
@@ -230,40 +232,118 @@ export default function HomePage() {
             <div className="lg:col-span-5">
               <Card className="border-slate-800 bg-slate-800/70 text-white backdrop-blur-sm">
                 <CardContent className="space-y-5 p-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
-                        Quick Booking
+                  {user?.role === ROLES.ADMIN ? (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                            Admin Control
+                          </p>
+                          <h2 className="mt-1 text-xl font-bold">
+                            Manage the SparkWash Platform
+                          </h2>
+                        </div>
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-600/20 text-sky-400">
+                          <ShieldCheck className="h-6 w-6" />
+                        </div>
+                      </div>
+                      <p className="text-sm text-slate-300">
+                        Oversee partner branches, global wash packages, customer
+                        accounts, bookings, and verified payments.
                       </p>
-                      <h2 className="mt-1 text-xl font-bold">
-                        Ready for your next wash?
-                      </h2>
-                    </div>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-600/20 text-sky-400">
-                      <CarFront className="h-6 w-6" />
-                    </div>
-                  </div>
-                  <p className="text-sm text-slate-300">
-                    Choose a branch near you, select your vehicle and preferred
-                    time slot, and complete checkout online.
-                  </p>
-                  <div className="grid gap-3 pt-1">
-                    <Link href="/customer/bookings/new">
-                      <Button size="lg" className="w-full justify-between">
-                        Start Booking Now
-                        <ArrowRight className="h-4 w-4" />
-                      </Button>
-                    </Link>
-                    <Link href="/services">
-                      <Button
-                        size="lg"
-                        variant="outline"
-                        className="w-full border-slate-600 bg-transparent text-white hover:bg-slate-700 hover:text-white"
-                      >
-                        Explore All Services
-                      </Button>
-                    </Link>
-                  </div>
+                      <div className="grid gap-3 pt-1">
+                        <Link href="/admin/dashboard">
+                          <Button size="lg" className="w-full justify-between">
+                            Go to Admin Dashboard
+                            <ArrowRight className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Link href="/admin/services">
+                          <Button
+                            size="lg"
+                            variant="outline"
+                            className="w-full border-slate-600 bg-transparent text-white hover:bg-slate-700 hover:text-white"
+                          >
+                            Manage Global Services
+                          </Button>
+                        </Link>
+                      </div>
+                    </>
+                  ) : user?.role === ROLES.BRANCH ? (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                            Branch Workspace
+                          </p>
+                          <h2 className="mt-1 text-xl font-bold">
+                            Manage Your Branch Operations
+                          </h2>
+                        </div>
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-600/20 text-sky-400">
+                          <CarFront className="h-6 w-6" />
+                        </div>
+                      </div>
+                      <p className="text-sm text-slate-300">
+                        Update branch services, configure live appointment slots,
+                        and handle incoming customer bookings.
+                      </p>
+                      <div className="grid gap-3 pt-1">
+                        <Link href="/branch/dashboard">
+                          <Button size="lg" className="w-full justify-between">
+                            Go to Branch Dashboard
+                            <ArrowRight className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Link href="/branch/availability">
+                          <Button
+                            size="lg"
+                            variant="outline"
+                            className="w-full border-slate-600 bg-transparent text-white hover:bg-slate-700 hover:text-white"
+                          >
+                            Manage Availability
+                          </Button>
+                        </Link>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                            Quick Booking
+                          </p>
+                          <h2 className="mt-1 text-xl font-bold">
+                            Ready for your next wash?
+                          </h2>
+                        </div>
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-600/20 text-sky-400">
+                          <CarFront className="h-6 w-6" />
+                        </div>
+                      </div>
+                      <p className="text-sm text-slate-300">
+                        Choose a branch near you, select your vehicle and
+                        preferred time slot, and complete checkout online.
+                      </p>
+                      <div className="grid gap-3 pt-1">
+                        <Link href="/customer/bookings/new">
+                          <Button size="lg" className="w-full justify-between">
+                            Book a Car Wash
+                            <ArrowRight className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Link href="/services">
+                          <Button
+                            size="lg"
+                            variant="outline"
+                            className="w-full border-slate-600 bg-transparent text-white hover:bg-slate-700 hover:text-white"
+                          >
+                            Explore All Services
+                          </Button>
+                        </Link>
+                      </div>
+                    </>
+                  )}
                 </CardContent>
               </Card>
             </div>

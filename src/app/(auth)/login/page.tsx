@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/forms/form-field";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 
@@ -120,9 +121,8 @@ function LoginFormContent() {
             error={errors.password?.message}
             required
           >
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
               placeholder="Enter your password"
               autoComplete="current-password"
               {...register("password")}

@@ -73,6 +73,18 @@ export const bookingsApi = {
     return data;
   },
 
+  updatePaymentStatus: async (
+    id: string,
+    status: string,
+    note?: string,
+  ): Promise<ApiResponse<Booking>> => {
+    const { data } = await apiClient.patch<ApiResponse<Booking>>(
+      `/bookings/${id}/payment-status`,
+      { status, note },
+    );
+    return data;
+  },
+
   cancel: async (id: string, reason?: string): Promise<ApiResponse<Booking>> => {
     const { data } = await apiClient.patch<ApiResponse<Booking>>(
       `/bookings/${id}/cancel`,
